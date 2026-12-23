@@ -81,13 +81,7 @@ int main() {
             "C:/Users/jerrin/Desktop/00000001/NPUB31419--140430222735";
 
     // ─── Hardcoded Secure File ID (32 hex chars → 16 bytes) ─────────────────
-    // EEA937CC5BD4D90D55ED2531FA33BDC4
-    const std::array<uint8_t,16> secureID = {
-            0xEE, 0xA9, 0x37, 0xCC,
-            0x5B, 0xD4, 0xD9, 0x0D,
-            0x55, 0xED, 0x25, 0x31,
-            0xFA, 0x33, 0xBD, 0xC4
-    };
+    const std::array<uint8_t,16> secureID = MINECRAFT_PS3_SECURE_ID;
 
     try {
         // Load PARAM.PFD
@@ -96,8 +90,7 @@ int main() {
         // Inject Secure File ID
         p.secureID = secureID;
 
-        // Rebuild hashes (set true if you also need to re-encrypt child files)
-        p.encryptAll(saveFolder);
+        // Rebuild hashes (true: the child files are decrypted, encrypt them first)
         bool ok = p.rebuild(saveFolder, true);
         if (!ok) {
             std::cerr << "Failed to rebuild PARAM.PFD\n";

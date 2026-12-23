@@ -80,7 +80,9 @@ public:
 
    static constexpr uint32_t INDEX_TABLE_ENTRY_SIZE = 16;
 
-   [[maybe_unused]] void addParam(const eSFO_FMT& theType, const std::string& theKey, const std::string& value);
+   /// @param theMaxLen the space to reserve for the value. 0 uses the usual size for that key.
+   [[maybe_unused]] void addParam(const eSFO_FMT& theType, const std::string& theKey, const std::string& value,
+                                  uint32_t theMaxLen = 0);
 
    [[maybe_unused]] void deleteParam(const std::string& theKey);
 

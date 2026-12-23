@@ -3,7 +3,7 @@
 | X360DAT    |  ✓   |   ✗   | 	                 |
 | X360BIN    |  ✗   |   ✗   | 	                 |
 | XBOX1	     |  ✗   |   ✗   | 	                 |
-| PS3	       |  ✓   |   ✗   | missing PARAM.PFD |
+| PS3	       |  ✓   |   ✓   |                   |
 | RPCS3	     |  ✓   |   ✓   |                   |
 | VITA	      |  ✓   |   ✓   | 	                 |
 | PS4	       |  ✓   |   ✗   | 	                 |

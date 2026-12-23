@@ -156,6 +156,7 @@ static lce::CONSOLE selectOutputConsoleInteractive() {
     static const Option kWritableOptions[] = {
             {lce::CONSOLE::WIIU, "WiiU/Cemu", nullptr},
             {lce::CONSOLE::VITA, "PS Vita", nullptr},
+            {lce::CONSOLE::PS3, "PS3", nullptr},
             {lce::CONSOLE::RPCS3, "Rpcs3", nullptr},
             {lce::CONSOLE::PS4, "Ps4", nullptr},
             {lce::CONSOLE::SHADPS4, "ShadPs4", nullptr},
@@ -245,14 +246,14 @@ int main(int argc, char* argv[]) {
     log(eLog::detail,
         "Supports reading  [ Xbox360, PS3, RPCS3, PSVITA, PS4, ShadPs4, WiiU/Cemu, Switch, Windurango ]\n");
     log(eLog::detail,
-        "Supports writing  [ -------  ---  RPCS3, PSVITA, PS4, ShadPs4, WiiU/Cemu  Switch, ---------- ]\n\n");
+        "Supports writing  [ -------  PS3, RPCS3, PSVITA, PS4, ShadPs4, WiiU/Cemu  Switch, ---------- ]\n\n");
     log(eLog::info,
         "Note: Saves *MADE* by ShadPS4 are very corrupt, you cannot convert them until that emulator is fixed.\n\n");
 #else
     log(eLog::detail,
         "Supports reading  [ -------, PS3, RPCS3, PSVITA, PS4, ShadPs4, WiiU/Cemu, Switch, Windurango ]\n");
     log(eLog::detail,
-        "Supports writing  [ -------  ---  RPCS3, PSVITA, PS4, ShadPs4, WiiU/Cemu  Switch, ---------- ]\n\n");
+        "Supports writing  [ -------  PS3, RPCS3, PSVITA, PS4, ShadPs4, WiiU/Cemu  Switch, ---------- ]\n\n");
     log(eLog::info,
         "Note: XBOX360 is currently not supported for this build of LegacyEditor.\n");
     log(eLog::info,

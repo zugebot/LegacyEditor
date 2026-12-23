@@ -92,14 +92,15 @@ T* cast_malloc(uint32_t size) {
 
 [[maybe_unused]] void SFOManager::addParam(const eSFO_FMT& theType,
                                            const std::string& theKey,
-                                           const std::string& value) {
+                                           const std::string& value,
+                                           const uint32_t theMaxLen) {
     index_table_entry newEntry = {};
     uint32_t newIndex = 0;
 
     // ---- Compute param sizes ----
     if (theType == eSFO_FMT::UTF8_NORMAL || theType == eSFO_FMT::UTF8_SPECIAL) {
         newEntry.param_fmt    = theType;
-        newEntry.param_max_len = getReservedStringLen(theKey);
+        newEntry.param_max_len = theMaxLen != 0 ? theMaxLen : getReservedStringLen(theKey);
         newEntry.param_len     = static_cast<uint32_t>(value.length())
                              + (theType == eSFO_FMT::UTF8_NORMAL); // +1 for NUL in NORMAL
         if (newEntry.param_max_len < newEntry.param_len) {

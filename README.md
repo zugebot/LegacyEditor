@@ -22,7 +22,7 @@ It helps me develop faster 🙂
 | \>\> **Cemu Emulator**    | ✔️               | ✔️                                       |
 | **PS Vita**               | ✔️               | ✔️                                       |
 | \>\> **Vita3K Emulator**  | ✔️               | ✔️                                       |
-| **PS3**                   | ✔️               | ⚠️ *(Partial - cannot resign PARAM.PFD)* |
+| **PS3**                   | ✔️               | ✔️                                       |
 | \>\> **RPCS3 Emulator**   | ✔️               | ✔️                                       |
 | **Xbox One**              | ❌                | ❌                                        |
 | \>\> **Xbox1 Emulator**   | ✔️               | ❌                                        |

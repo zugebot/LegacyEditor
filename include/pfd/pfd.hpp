@@ -1,94 +1,113 @@
 #pragma once
-/*
+
 #include <array>
 #include <cstdint>
+#include <istream>
+#include <span>
 #include <string>
 #include <vector>
-#include <istream>
+
+#include "crypto.hpp"
 
 
-//------------------------------------------------ crypto forward declarations ----------------
-class AES128;
+/// The Secure File ID of Minecraft: PlayStation 3 Edition, the same for every region.
+inline constexpr std::array<uint8_t, 16> MINECRAFT_PS3_SECURE_ID = {
+        0xEE, 0xA9, 0x37, 0xCC, 0x5B, 0xD4, 0xD9, 0x0D,
+        0x55, 0xED, 0x25, 0x31, 0xFA, 0x33, 0xBD, 0xC4};
 
-//------------------------------------------------ ParamPFD ---------------------------------------------
+
+/**
+ * PARAM.PFD, the database that signs the protected files of a PS3 save.
+ *
+ * 0x0000  magic, version, header IV
+ * 0x0020  encrypted header: bottom hash, top hash, hash key, 4 bytes
+ * 0x0060  capacity, reserved, used, then one entry index per bucket (the "x table")
+ * 0x0240  the entries, 272 bytes each
+ * 0x7B60  one hash per bucket (the "y table")
+ *
+ * Every number is big endian.
+ *
+ * To resign an existing save, load its PARAM.PFD, set `secureID` and call `rebuild`.
+ * To sign a new one, call `create`, then `encrypt` and `sign` each file, then `serialize`.
+ */
 class ParamPFD {
 public:
-    // -------------------------------------------------------------------------
-    // Entry: represents one child file record
-    // -------------------------------------------------------------------------
-    struct Entry {
-        uint64_t                                   next;
-        std::string                                name;
-        std::array<uint8_t, 7>                     pad0;
-        std::array<uint8_t, 64>                    encKey;
-        std::array<std::array<uint8_t,20>, 4>      hashes;
-        std::array<uint8_t, 40>                    pad1;
-        uint64_t                                   size;
+    using Bytes = pfd::Bytes;
+    using View = pfd::View;
+    using Hash = pfd::Hash;
 
-        // build raw 272‑byte entry blob (same as C# EntryData)
-        std::vector<uint8_t> raw() const;
-        // hashing payload (same as C# HashData)
-        std::vector<uint8_t> hashData() const;
+    struct Entry {
+        uint64_t                  next{};     ///< next entry of the same bucket, or "reserved" for none
+        std::string               name;
+        std::array<uint8_t, 7>    pad0{};
+        std::array<uint8_t, 64>   encKey{};
+        std::array<Hash, 4>       hashes{};
+        std::array<uint8_t, 40>   pad1{};
+        uint64_t                  size{};     ///< size of the file before encryption
+
+        /// the whole 272 byte entry
+        [[nodiscard]] Bytes raw() const;
+        /// the 257 bytes a bucket's hash covers: the entry without `next` and `pad0`
+        [[nodiscard]] Bytes hashData() const;
     };
 
-    // -------------------------------------------------------------------------
-    // Constructors
-    // -------------------------------------------------------------------------
-    ParamPFD();
     explicit ParamPFD(const std::string& filepath);
-    explicit ParamPFD(const std::vector<uint8_t>& buf);
+    explicit ParamPFD(View buf);
     explicit ParamPFD(std::istream& input);
 
-    // -------------------------------------------------------------------------
-    // Public properties (console/session keys)
-    // -------------------------------------------------------------------------
-    std::array<uint8_t, 32> consoleID;
-    std::array<uint8_t,  8> userID;
-    std::array<uint8_t, 16> discHashKey;
-    std::array<uint8_t,  8> authID;
-    std::array<uint8_t, 16> secureID;
+    /// Makes a new database for these files, with new random keys.
+    [[nodiscard]] static ParamPFD create(const std::vector<std::string>& names);
 
-    // read‑only access to the loaded entries
-    const std::vector<Entry>& entries() const;
+    std::array<uint8_t, 16> secureID{};
+    /// The ID of the console. PARAM.SFO's second hash is made with it; leave it empty if it is not known.
+    Bytes consoleID;
 
-    // -------------------------------------------------------------------------
-    // High‑level API
-    // -------------------------------------------------------------------------
-    bool validateAll   (const std::string& root, bool fix);
-    bool decryptFile   (const std::string& root, const std::string& name, std::vector<uint8_t>& out);
-    bool encryptFile   (const std::string& root, const std::string& name, const std::vector<uint8_t>& plain);
-    int  decryptAll    (const std::string& root);
-    int  encryptAll    (const std::string& root);
-    bool rebuild       (const std::string& root, bool encrypt);
-    std::vector<uint8_t> serialize();
+    [[nodiscard]] const std::vector<Entry>& entries() const { return m_entries; }
+
+    // In memory. These throw if the file is not in the database.
+    [[nodiscard]] Bytes encrypt(const std::string& name, View plain);
+    [[nodiscard]] Bytes decrypt(const std::string& name, View cipher) const;
+    /// Stores the hashes of a file, given the bytes that will be on disk (encrypted, unless it is PARAM.SFO).
+    void sign(const std::string& name, View onDisk);
+    /// Works out the bucket, bottom and top hashes, and returns the finished PARAM.PFD.
+    [[nodiscard]] Bytes serialize();
+
+    // On a save folder.
+    bool validateAll(const std::string& root, bool fix);
+    bool decryptFile(const std::string& root, const std::string& name, Bytes& out) const;
+    bool encryptFile(const std::string& root, const std::string& name, View plain);
+    int  decryptAll (const std::string& root) const;
+    int  encryptAll (const std::string& root);
+    /// Signs the save again and writes PARAM.PFD. `encrypt`: the files are decrypted, encrypt them first.
+    bool rebuild    (const std::string& root, bool encrypt);
 
 private:
-    // -------------------------------------------------------------------------
-    // Internal/Private methods
-    // -------------------------------------------------------------------------
-    void load           (const std::vector<uint8_t>& buf);
-    uint64_t xyIndex    (const std::string& n) const;
-    std::array<uint8_t,20> entryCID        (size_t idx) const;
-    std::array<uint8_t,20> defaultHash     () const;
-    std::array<uint8_t,64> decryptEntryKey (const Entry& e) const;
+    ParamPFD() = default;
+    void load(View buf);
 
-    // -------------------------------------------------------------------------
-    // Raw PARAM.PFD state (mirrors original C# fields)
-    // -------------------------------------------------------------------------
-    uint64_t               version;
-    std::array<uint8_t,16> headerIV;
-    std::array<uint8_t,20> bottomHash;
-    std::array<uint8_t,20> topHash;
-    std::array<uint8_t,20> fileKey;
-    std::array<uint8_t, 4> pad;
-    uint64_t               xyCap;
-    uint64_t               pfReserved;
-    uint64_t               pfUsed;
-    std::vector<uint64_t>  xTable;
-    std::vector<Entry>     entries_;
-    std::vector<uint8_t>   space;
-    std::vector<std::array<uint8_t,20>> yTable;
-    std::array<uint8_t,44> pad2;
-    std::array<uint8_t,20> realKey;
+    [[nodiscard]] const Entry* find(const std::string& name) const;
+    [[nodiscard]] Entry& get(const std::string& name);
+    [[nodiscard]] const Entry& get(const std::string& name) const;
+
+    [[nodiscard]] uint64_t bucketOf(const std::string& name) const;
+    [[nodiscard]] Hash bucketHash(size_t bucket) const;
+    [[nodiscard]] Bytes tableBytes() const;
+    [[nodiscard]] Hash topHash() const;
+    [[nodiscard]] Hash bottomHash() const;
+    [[nodiscard]] Hash realKey() const;
+    [[nodiscard]] std::array<Hash, 4> fileHashes(const std::string& name, View onDisk) const;
+    [[nodiscard]] pfd::Block entryKeyIV() const;
+    [[nodiscard]] pfd::Aes128 fileCipher(const Entry& e) const;
+
+    uint64_t                m_version{};
+    pfd::Block              m_headerIV{};
+    Hash                    m_bottomHash{};
+    Hash                    m_topHash{};
+    Hash                    m_hashKey{};
+    std::array<uint8_t, 4>  m_headerPad{};
+    uint64_t                m_capacity{};
+    uint64_t                m_reserved{};
+    std::vector<uint64_t>   m_xTable;
+    std::vector<Entry>      m_entries;
+    std::vector<Hash>       m_yTable;
 };
-*/

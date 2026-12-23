@@ -1,11 +1,11 @@
 #include "PS3.hpp"
 
+#include "include/pfd/pfd.hpp"
 #include "include/sfo/sfo.hpp"
 #include "include/tinf/tinf.h"
 
 #include "common/utils.hpp"
 #include "include/png/crc.hpp"
-#include "include/zlib-1.2.12/zlib.h"
 
 #include "code/SaveFile/stateSettings.hpp"
 #include "code/SaveFile/writeSettings.hpp"
@@ -97,7 +97,6 @@ namespace editor {
     }
 
 
-    // TODO: missing PARAM.PFD
     int PS3::deflateToSave(SaveProject& saveProject, WriteSettings& theSettings) const {
         int status;
         fs::path rootPath = theSettings.getInFolderPath();
@@ -144,12 +143,14 @@ namespace editor {
 
         status = deflateListing(gameDataPath, inflatedData, deflatedData);
         if (status != 0) return printf_err(status,
-                                           "failed to compress fileListing\n");
+                                           "failed to write fileListing\n");
         theSettings.setOutFilePath(gameDataPath);
         printf("[*] gamedata final size: %u\n", deflatedData.size());
 
 
-        // METADATA
+        // METADATA, which a PS3 needs encrypted. The bytes after the numbers are zeros.
+        ParamPFD paramPfd = ParamPFD::create({"PARAM.SFO", "METADATA"});
+        paramPfd.secureID = MINECRAFT_PS3_SECURE_ID;
         fs::path metadataPath = rootPath / "METADATA";
         c_u32 crc1 = crc(deflatedData.data(), deflatedData.size());
         c_u32 crc2 = crc(fileInfoData.data(), fileInfoData.size());
@@ -159,28 +160,40 @@ namespace editor {
         managerMETADATA.write<u32>(fileInfoData.size());
         managerMETADATA.write<u32>(crc1);
         managerMETADATA.write<u32>(crc2);
+        managerMETADATA.writePad(256 - managerMETADATA.size());
         try {
-            DataWriter::writeFile(metadataPath, managerMETADATA.span());
+            const auto encrypted = paramPfd.encrypt("METADATA", managerMETADATA.span());
+            paramPfd.sign("METADATA", encrypted);
+            DataWriter::writeFile(metadataPath, encrypted);
         } catch(const std::exception& error) {
-            return printf_err(status,
+            return printf_err(FILE_ERROR,
                               "failed to write metadata to \"%s\"\n",
                               metadataPath.string().c_str());
         }
 
 
         // PARAM.SFO
-        // TODO: One of the PARAM's or SAVEDATA_LIST_PARAM contain a copy of the ACCOUNT_ID, and maybe other data?
+        // TODO: PARAMS has the user ID at 24 and 44, the PSID at 28 and the ACCOUNT_ID as text at 48.
+        //       They are left empty, as is ACCOUNT_ID.
+        std::string params(1024, '\0');
+        params[0] = 1;
+        params[1] = 5;
+        params[2] = 1;
+        params[3] = 2;
+        params[4] = 2;
+        params[12] = 1;
+        params[20] = 1;
         fs::path sfoPath = rootPath / "PARAM.SFO";
         SFOManager sfo;
-        sfo.addParam(eSFO_FMT::UTF8_SPECIAL, "ACCOUNT_ID", "0000000000000000");
+        sfo.addParam(eSFO_FMT::UTF8_SPECIAL, "ACCOUNT_ID", std::string(8, '\0'), 16);
         sfo.addParam(eSFO_FMT::INT, "ATTRIBUTE", "0");
         sfo.addParam(eSFO_FMT::UTF8_NORMAL, "CATEGORY", "SD");
         sfo.addParam(eSFO_FMT::UTF8_NORMAL, "DETAIL", " ");
-        sfo.addParam(eSFO_FMT::UTF8_NORMAL, "PARAMS", "");
-        sfo.addParam(eSFO_FMT::UTF8_NORMAL, "PARAMS2", "");
+        sfo.addParam(eSFO_FMT::UTF8_SPECIAL, "PARAMS", params);
+        sfo.addParam(eSFO_FMT::UTF8_SPECIAL, "PARAMS2", std::string(12, '\0'));
         sfo.addParam(eSFO_FMT::INT, "PARENTAL_LEVEL", "0");
-        sfo.addParam(eSFO_FMT::UTF8_NORMAL, "SAVEDATA_DIRECTORY", folderName);
-        sfo.addParam(eSFO_FMT::UTF8_NORMAL, "SAVEDATA_LIST_PARAM", "0");
+        sfo.addParam(eSFO_FMT::UTF8_NORMAL, "SAVEDATA_DIRECTORY", folderName, 64);
+        sfo.addParam(eSFO_FMT::UTF8_NORMAL, "SAVEDATA_LIST_PARAM", "4");
         sfo.addParam(eSFO_FMT::UTF8_NORMAL, "SUB_TITLE", wStringToString(saveProject.m_displayMetadata.worldName));
         std::string title = "Minecraft: PlayStation®3 Edition";
         if (productCode == ePS3ProductCode::BLES01976 ||
@@ -192,16 +205,35 @@ namespace editor {
         sfo.saveToFile(sfoPath.string());
 
 
+        // PARAM.PFD, last as it signs PARAM.SFO and METADATA
+        fs::path pfdPath = rootPath / "PARAM.PFD";
+        try {
+            paramPfd.sign("PARAM.SFO", DataReader::readFile(sfoPath).span());
+            DataWriter::writeFile(pfdPath, paramPfd.serialize());
+        } catch(const std::exception& error) {
+            return printf_err(FILE_ERROR,
+                              "failed to write PARAM.PFD to \"%s\"\n",
+                              pfdPath.string().c_str());
+        }
+
+
         return SUCCESS;
     }
 
 
-    int PS3::deflateListing(MU const fs::path& gameDataPath, Buffer& inflatedData, MU Buffer& deflatedData) const {
+    /// The game reads and writes GAMEDATA uncompressed.
+    int PS3::deflateListing(const fs::path& gameDataPath, Buffer& inflatedData, Buffer& deflatedData) const {
+        deflatedData = std::move(inflatedData);
 
-        MU uLong deflatedSize = compressBound(static_cast<uLong>(inflatedData.size()));
+        try {
+            DataWriter::writeFile(gameDataPath, deflatedData.span());
+        } catch (const std::exception& e) {
+            return printf_err(FILE_ERROR,
+                              "failed to write savefile to \"%s\"\n",
+                              gameDataPath.string().c_str());
+        }
 
-
-        return NOT_IMPLEMENTED;
+        return SUCCESS;
     }
 
 
