@@ -45,7 +45,7 @@ namespace editor {
             for (int i = 0; i < 1024; i++) {
                 ChunkHandle& handle = region.m_handles[i];
                 handle.decodeChunk(file.m_console);
-                if (!handle.data->validChunk) continue;
+                if (handle.state() != ChunkState::DECODED || !handle.data->validChunk) continue;
                 settings.m_schematic.func_chunk_convert(handle, settings);
                 handle.encodeChunk(settings);
             }
@@ -120,7 +120,7 @@ namespace editor {
                         }
 
                         handle.decodeChunk(saveProject.m_stateSettings.console());
-                        if (!handle.data->validChunk) continue;
+                        if (handle.state() != ChunkState::DECODED || !handle.data->validChunk) continue;
 
                         ChunkData* data = handle.data.operator->();
                         settings.m_schematic.func_chunk_convert(handle, settings);
@@ -324,9 +324,9 @@ namespace editor {
 
 
                         handle.decodeChunk(saveProject.m_stateSettings.console());
-                        ChunkData* data = handle.data.get();
+                        if (handle.state() != ChunkState::DECODED || !handle.data->validChunk) continue;
 
-                        if (!data->validChunk) continue;
+                        ChunkData* data = handle.data.get();
 
                         settings.m_schematic.func_chunk_convert(handle, settings);
 

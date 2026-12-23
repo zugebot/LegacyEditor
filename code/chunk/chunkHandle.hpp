@@ -70,6 +70,7 @@ namespace editor {
                 if (!owner) throw std::runtime_error("ChunkHandle::data proxy has null owner");
                 return owner->decodeAndTouch();
             }
+            ChunkData* get() { return operator->(); }
         } data;
 
         ChunkHandle()
